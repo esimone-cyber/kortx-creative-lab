@@ -386,12 +386,13 @@ export const CLIENT_PAGES = ['playground', 'products', 'process', 'pricing', 'br
 /* Admins see Creative Database Admin only; the team-facing Creative Database (database-view) is hidden from their circle menu. */
 /* The three top-left dropdown pages are in every circle menu, signed in or out, admin or not. */
 export const MENU_ALWAYS = ['playground', 'products', 'process', 'pricing'];
+/* Creative Review is in the circle menu for signed-in internal team only (2026-12-01); never for signed-out visitors. */
 export function menuPages(user) {
   const load = navP || (navP = listSiteLinks().catch(() => { try { return JSON.parse(localStorage.getItem(SITE_LINKS_LS) || '[]'); } catch (e) { return []; } }));
   const admin = !!(user && user.isAdmin);
   /* Signed out: the four client pages plus Sign In for the team. Signed in: every in_menu page their access allows. */
   return load.then(rows => { const all = mergeSiteLinks(rows); return user
-      ? all.filter(r => (MENU_ALWAYS.includes(r.id) || r.in_menu !== false) && r.id !== 'briefs' && r.id !== 'links' && r.id !== 'sign-in' && r.id !== 'offerings' && r.id !== 'rate-card' && r.id !== 'assets' && (r.tag !== 'Admin' || admin) && !(admin && r.id === 'database-view') && r.id !== 'profile' && r.id !== 'creative-feedback' && r.id !== 'creative-sheet')
+      ? all.filter(r => (MENU_ALWAYS.includes(r.id) || r.id === 'creative-feedback' || r.in_menu !== false) && r.id !== 'briefs' && r.id !== 'links' && r.id !== 'sign-in' && r.id !== 'offerings' && r.id !== 'rate-card' && r.id !== 'assets' && (r.tag !== 'Admin' || admin) && !(admin && r.id === 'database-view') && r.id !== 'profile' && r.id !== 'creative-sheet')
       : CLIENT_PAGES.map(id => all.find(r => r.id === id)).filter(Boolean).concat(all.filter(r => r.id === 'sign-in').map(r => Object.assign({}, r, { name: 'Sign In · Internal Team' }))); }).then(list => list.map(r => {
     const url = (r.url || '').trim(), internal = url.indexOf(SITE_BASE) === 0;
     let path = internal ? (url.slice(SITE_BASE.length) || '/') : null;

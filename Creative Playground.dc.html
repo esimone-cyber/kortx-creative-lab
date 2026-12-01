@@ -134,6 +134,10 @@
      literally the same type that lands in the CTV composition. */
   @font-face { font-family: FormaHeadline; src: url('assets/fonts/forma-headline.woff') format('woff'); font-weight: 400; font-style: normal; font-display: swap; }
   @keyframes kx-reveal { 0% { opacity: 0; transform: translateY(14px) } 100% { opacity: 1; transform: translateY(0) } }
+  /* Hero headline on load: each word fades in with the guide's 12px rise, 600ms, 80ms apart. */
+  @keyframes kx-hero-word { 0% { opacity: 0; transform: translateY(12px) } 100% { opacity: 1; transform: none } }
+  [data-hero-word] { display: inline-block; animation: kx-hero-word 600ms cubic-bezier(.16,1,.3,1) both; }
+  @media (prefers-reduced-motion: reduce) { [data-hero-word] { animation: none; } }
   @keyframes kx-rise { 0% { opacity: 0; transform: translateY(12px) } 100% { opacity: 1; transform: translateY(0) } }
   /* Reduced motion: the same four scenes, laid out as a readable sequence. */
   [data-story][data-reduced] [data-story-track] { height: auto !important; }
@@ -281,7 +285,7 @@
       </div>
         <!-- ── SCENE 1 · Every brand has a story ───────────────────────── -->
         <div data-scene="1" style="position: absolute; inset: 0; opacity: var(--sc1, 1); pointer-events: none; --plateraw: min(18vw, 216px, 32vh); --plate: calc((min(18vw, 216px, 32vh) - 16px) * (1 + var(--pick, 0) * .35)); --ctvw: min(72vw, 1020px);">
-      <div data-r-flow style="position: absolute; left: 0; right: 0; top: clamp(100px, 13vh, 150px); z-index: 8; padding: 0 clamp(20px, 5vw, 72px); text-align: center; pointer-events: none;"><h2 style="margin: 0; font-size: clamp(26px, min(5.4vw, 7.6vh), 76px); font-weight: 800; line-height: 1.02; letter-spacing: -.035em; color: #fff; text-wrap: balance; opacity: var(--t1, 0); transform: translateY(calc((1 - var(--t1, 0)) * 14px)); will-change: opacity, transform;">Your brand has a story to tell.</h2></div>
+      <div data-r-flow style="position: absolute; left: 0; right: 0; top: clamp(100px, 13vh, 150px); z-index: 8; padding: 0 clamp(20px, 5vw, 72px); text-align: center; pointer-events: none;"><h2 style="margin: 0; font-size: clamp(26px, min(5.4vw, 7.6vh), 76px); font-weight: 800; line-height: 1.02; letter-spacing: -.035em; color: #fff; text-wrap: balance; opacity: var(--t1, 0); transform: translateY(calc((1 - var(--t1, 0)) * 14px)); will-change: opacity, transform;"><span data-hero-word style="animation-delay: 250ms;">Your</span> <span data-hero-word style="animation-delay: 330ms;">brand</span> <span data-hero-word style="animation-delay: 410ms;">has</span> <span data-hero-word style="animation-delay: 490ms;">a</span> <span data-hero-word style="animation-delay: 570ms;">story</span> <span data-hero-word style="animation-delay: 650ms;">to</span> <span data-hero-word style="animation-delay: 730ms;">tell.</span></h2></div>
 
           <div data-deck data-r-flow style="position: absolute; left: 50%; top: 57%; width: 1px; height: 1px; --plateraw: min(18vw, 216px, 32vh); --plate: calc((min(18vw, 216px, 32vh) - 16px) * (1 + var(--pick, 0) * .35)); --ctvw: min(72vw, 1020px);">
         <!-- LEFT unit — sage stone, live 300×600 HTML package -->
@@ -3207,6 +3211,9 @@ class Component extends DCLogic {
         const inBand = r.top < vh * 0.88 && r.bottom > vh * 0.06;
         if (inBand === this[flag]) return;
         this[flag] = inBand;
+        /* Rect-based twin of the section's IntersectionObserver, which the new
+           viewer does not always deliver: light the opening scenario on arrival. */
+        if (flag === 'dynIn' && inBand) { clearTimeout(this.dynRingT); this.dynRingT = setTimeout(() => this.flashFrameChanges(), 400); }
         el.style.transition = 'opacity 600ms ' + KX_EASE + ', transform 600ms ' + KX_EASE;
         el.style.opacity = inBand ? 1 : 0;
         el.style.transform = inBand ? 'translateY(0)' : 'translateY(12px)';
@@ -3341,13 +3348,13 @@ class Component extends DCLogic {
     }
 
     const [mod, fun, story, cfg] = await Promise.all([
-      import('./creative-data.js'),
-      import('./fun-wheel.js'),
-      import('./story-assets.js'),
-      import('./playground-config.js')
+      import(new URL('./creative-data.js', document.baseURI).href),
+      import(new URL('./fun-wheel.js', document.baseURI).href),
+      import(new URL('./story-assets.js', document.baseURI).href),
+      import(new URL('./playground-config.js', document.baseURI).href)
     ]);
     this.data = Object.assign({}, mod, fun, cfg);
-    import('./playground-copy.js?v=20261112b').then(pc => pc.applyCopy(this.data)).then(n => { if (n) this.forceUpdate(); }).catch(() => {});
+    import(new URL('./playground-copy.js?v=20261112b', document.baseURI).href).then(pc => pc.applyCopy(this.data)).then(n => { if (n) this.forceUpdate(); }).catch(() => {});
     this.story = story;
     if (this.props.sheetUrl) mod.SOURCE.url = this.props.sheetUrl;
     let rows = [];
@@ -4081,7 +4088,15 @@ class Component extends DCLogic {
     this.setState({ dynZoom: false });
     if (this.lastFocus && this.lastFocus.focus) this.lastFocus.focus();
   };
-  onDynFrameLoad = e => { const f = e && e.currentTarget; if (f && f.getAttribute('src')) f.style.opacity = '1'; };
+  /* The rings also play whenever a build finishes loading on screen, so the
+     first view of a scenario never depends on a click or a scroll event. */
+  onDynFrameLoad = e => {
+    const f = e && e.currentTarget;
+    if (!f || !f.getAttribute('src')) return;
+    f.style.opacity = '1';
+    const r = f.getBoundingClientRect();
+    if (r.bottom > 0 && r.top < (window.innerHeight || 0)) this.flashFrameChanges();
+  };
   dcoReset = () => {
     const before = this.snapshotCells();
     this.setState({ dco: { Temperatures: 'Below 40°F' } }, () => this.flashChanged(before));
@@ -4112,15 +4127,24 @@ class Component extends DCLogic {
      28px bloom. */
   flashFrameChanges(tries) {
     const n = tries == null ? 0 : tries;
-    let hit = false;
+    /* A fresh call starts a new pass; retries only finish the frames this pass
+       has not ringed yet, so a frame that is ready never stops the wait for one
+       that is still loading. */
+    if (tries == null) this.ringGen = (this.ringGen || 0) + 1;
+    const gen = this.ringGen;
+    let pending = false;
     document.querySelectorAll('[data-dyn-frame] iframe').forEach(f => {
+      if (f.__kxRingGen === gen) return;
+      let hit = false;
       let d;
       try { d = f.contentDocument; } catch (e) { return; }
-      if (!d || !d.body || d.readyState === 'loading') return;
+      /* Wait for the whole build, images included, so nothing is measured
+         mid-layout; after ~5s a parsed page is good enough. */
+      if (!d || !d.body || d.readyState === 'loading' || (d.readyState !== 'complete' && n < 40)) { pending = true; return; }
       /* The iframe keeps serving the PREVIOUS document until the new one
          commits, so wait until the loaded URL matches the requested src. */
       const want = f.getAttribute('src') || '';
-      if (want && d.URL && d.URL.indexOf(want.split('/').slice(-2)[0]) === -1) return;
+      if (want && d.URL && d.URL.indexOf(want.split('/').slice(-2)[0]) === -1) { pending = true; return; }
       /* Inline box-shadow rather than a CSS animation: the builds already run
          their own `animation` on these elements, and .photo clips overflow so a
          child's shadow would never show. The ring follows each element's own
@@ -4144,6 +4168,11 @@ class Component extends DCLogic {
       const lotto = !!d.querySelector('#jackpot');
       /* Powerball (RSS feed) rewrites the next-draw calendar card. */
       const draw = !!d.querySelector('.calendar #date');
+      /* McDonald's (language) rewrites the headline (type in English, an image
+         in Korean), the price badge, and the food photos on the turning cube,
+         whose food name and bottom copy line are printed into each photo — so
+         those two rings are fixed boxes over where every face prints them. */
+      const lang = !!d.querySelector('.cube .face') && !!(d.querySelector('.headline .line') || d.querySelector('img.korean'));
       const box = (els, pad, r) => {
         const rs = els.filter(Boolean).map(e => e.getBoundingClientRect()).filter(q => q.width && q.height);
         if (!rs.length) return null;
@@ -4189,7 +4218,15 @@ class Component extends DCLogic {
         }, 1600);
         hit = true;
       }
-      const targets = draw ? [] : lotto ? [
+      const mcAd = d.querySelector('#ad');
+      const targets = draw ? [] : lang ? [
+        d.querySelector('img.korean')
+          ? { el: mcAd, key: d.querySelector('img.korean'), inset: 'top:70px;left:10px;width:212px;height:158px;border-radius:10px', delay: 1200 }
+          : { el: mcAd, key: d.querySelector('.headline'), inset: 'top:62px;left:10px;width:278px;height:163px;border-radius:10px', delay: 1200 },
+        { el: mcAd, key: d.querySelector('.badge'), inset: 'top:203px;left:71px;width:158px;height:158px;border-radius:999px', delay: 1200 },
+        { el: mcAd, key: d.querySelector('.stage'), inset: 'top:521px;left:46px;width:208px;height:27px;border-radius:8px', delay: 1200 },
+        { el: mcAd, key: d.querySelector('.cube'), inset: 'top:560px;left:48px;width:246px;height:38px;border-radius:8px', delay: 1200 }
+      ] : lotto ? [
         { el: d.querySelector('#ad'), inset: 'top:240px;left:11px;width:278px;height:94px;border-radius:10px', delay: 1900 }
       ] : tsc ? [
         { el: d.querySelector('.ad'), inset: 'top:80px;left:8px;width:284px;height:58px;border-radius:10px', delay: 1600 },
@@ -4232,16 +4269,18 @@ class Component extends DCLogic {
         /* Each piece rings only once it has finished arriving — the cup drifts
            in well after the headline sets — but both fade together, so the pair
            reads as one "here is what changed" beat. */
-        const fadeAt = (tsc || ikea || draw) ? 4600 : lotto ? 4900 : 9600;
+        const fadeAt = (tsc || ikea || draw || lang) ? 4600 : lotto ? 4900 : 9600;
         el.__kxRingOn = setTimeout(() => {
           void ring.offsetWidth;
           ring.style.opacity = '1';
           el.__kxRingOff = setTimeout(() => { ring.style.opacity = '0'; }, fadeAt - delay);
         }, delay);
       });
+      if (hit) f.__kxRingGen = gen; else pending = true;
     });
-    /* No document yet (or still the outgoing one) — retry until it commits. */
-    if (!hit && n < 30) {
+    /* A frame with no document yet (or still the outgoing one, or not laid
+       out) — keep retrying for up to ~15s, the new viewer loads builds slower. */
+    if (pending && n < 125) {
       clearTimeout(this.ringTimer);
       this.ringTimer = setTimeout(() => this.flashFrameChanges(n + 1), 120);
     }

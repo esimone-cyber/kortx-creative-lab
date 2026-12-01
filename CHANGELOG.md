@@ -1,3 +1,11 @@
+## 2026-12-01 (not yet live — preview first)
+- Site-wide (kx-theme.js): section headlines fade in with a 12px rise as they scroll into view, per the design guide (600ms, ease-out); headlines a page already animates keep their own. Off for "reduce motion".
+- Creative Playground: "Your brand has a story to tell." animates in word by word on load.
+- Creative Playground, dynamic rules: blue boxes wait for slow-loading ads (up to 15s) and appear on first view without a click; McDonald's English/Korean now box the headline, price badge, food name and bottom copy.
+- Product Offering / Offerings, Dynamic section: pop-out pieces wait for every copy of the ad to load and stay cut out if a copy reloads; McDonald's Korean headline lifts without the logo and the badge sits between headline and product images; Shuffle no longer loads extra ad copies during the spin.
+- Circle (profile) menu: Creative Review now shows in the Internal Team group when a team member is signed in; signed-out visitors never see it (creative-cloud.js).
+- Script paths in these pages now resolve from the page address (needed by the Claude viewer; same result on Netlify).
+
 ## 2026-11-17
 - New public pages: Product Offering (/products), Process & Requirements (/process), Pricing (/pricing), split from Offerings & Process; added to the top-left menu and circle menu. Rate Card and Required Assets & Process removed from both menus.
 - New AI Video Simulator page (/ai-video-simulator).

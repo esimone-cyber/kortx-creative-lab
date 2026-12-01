@@ -1414,7 +1414,7 @@ const DYN_LIFT = {
   dates: [['.header h1', 'Headline', true], ['.room, .hotspot', 'Room image + pop-ups'], ['.footer .cta', 'CTA']],
   zip: [['.copy', 'Location copy', true], ['.address, .distance', 'Address + distance', true]],
   feed: [['.prize', 'Jackpot amount']],
-  lang: [['.badge', 'Offer badge', false, '', 8], ['.korean', 'Headline', true], ['.stage', 'Product images', false, 'body * { overflow: visible !important; }']]
+  lang: [['.badge', 'Offer badge', false, '', 6], ['.korean', 'Headline', true, '.logo { visibility: hidden !important; }'], ['.stage', 'Product images', false, 'body * { overflow: visible !important; }', 12]]
 };
 const DYN_ADS = DYN_CATS.map(c => ({ cat: c, label: c.vars[0][0], dir: c.vars[0][1], happening: c.happening }));
 const SECS = [['products', 'Products'], ['built', 'How It\'s Built'], ['dynamic', 'Dynamic'], ['models', 'How We Work'], ['pricing', 'How We Price'], ['process', 'Timeline'], ['specs', 'Required Assets'], ['rates', 'Rate Card']];
@@ -1562,9 +1562,9 @@ class Component extends DCLogic {
   // Live examples come from the shared Creative Database (same library the Admin and View Only pages read).
   loadLib = async () => {
     try {
-      const [db, cd] = await Promise.all([import('./creative-db.js'), import('./creative-data.js')]);
+      const [db, cd] = await Promise.all([import(new URL('.', document.baseURI).href + './creative-db.js'), import(new URL('.', document.baseURI).href + './creative-data.js')]);
       this.cdb = db; this.cdata = cd;
-      import('./html-zip-store.js').then(z => { this.zipStore = z; this.forceUpdate(); }).catch(() => {});
+      import(new URL('.', document.baseURI).href + './html-zip-store.js').then(z => { this.zipStore = z; this.forceUpdate(); }).catch(() => {});
       this.setState({ lib: db.load() });
       db.loadRemote().then(rows => { if (rows && rows.length) this.setState({ lib: rows }); }).catch(() => {});
     } catch (e) { this.setState({ lib: [] }); }
@@ -1757,11 +1757,13 @@ class Component extends DCLogic {
 
   resumeAnims() { (this.pausedAnims || []).forEach(a => { try { const tm = a.effect && a.effect.getComputedTiming && a.effect.getComputedTiming(); if (tm && tm.iterations !== Infinity && a.finish) a.finish(); else a.play(); } catch (e) {} }); this.pausedAnims = null; }
   liftReset() {
+    clearInterval(this.cutKeep);
     (this.lt || []).forEach(clearTimeout); this.lt = []; this.resumeAnims(); if (this.state.prep) this.setState({ prep: false });
     (this.liftEls || []).forEach(el => { try { el.style.visibility = ''; } catch (e) {} }); this.liftEls = null;
     if (this.state.lift) this.setState({ lift: null });
   }
   onAdLoad = () => {
+    clearInterval(this.cutKeep);
     (this.lt || []).forEach(clearTimeout); this.lt = []; this.resumeAnims();
     const f = this.adRef && this.adRef.current; let doc = null;
     try { doc = f && f.contentDocument; } catch (e) {}
@@ -1779,11 +1781,32 @@ class Component extends DCLogic {
       if (tok !== this.liftTok) return;
       try { const fd = f.contentDocument; if (fd && fd !== doc) { doc = fd; } } catch (e) {}
       const pfs = [...document.querySelectorAll('[data-dyn-plane]')];
-      const ready = pfs.length && pfs.every(pf => { try { return pf.contentDocument && pf.contentDocument.readyState === 'complete' && pf.contentDocument.body; } catch (e) { return false; } });
-      const docReady = doc.readyState === 'complete' && (doc.getElementById('ad') || doc.querySelector('.ad, main'));
-      if ((!ready || !docReady) && Date.now() - t0 < 2500) { this.lt.push(setTimeout(go, 60)); return; }
+      /* Every plane must hold THIS scenario's build, fully loaded — a plane still
+         on about:blank or the previous build would take the cut-out styling and
+         then be replaced, showing the whole ad unstyled. */
+      const want = 'dco/' + DYN_ADS[(this.state.dynIdx || 0) % DYN_ADS.length].dir + '/';
+      /* Some browsers report these documents at another address, so a build is
+         recognised by its address OR by carrying the same title as the main ad. */
+      const loaded = d => !!d && d.readyState === 'complete' && !!d.body && !!(d.getElementById('ad') || d.querySelector('.ad, main')) && (d.URL || '') !== 'about:blank';
+      const docReady = loaded(doc);
+      const isOurs = d => loaded(d) && ((d.URL || '').indexOf(want) > -1 || (!!d.title && d.title === doc.title));
+      const ready = docReady && pfs.length && pfs.every(pf => { try { return isOurs(pf.contentDocument); } catch (e) { return false; } });
+      /* The new viewer loads these builds more slowly: wait up to 12s, and show
+         the ad itself after 2.5s rather than an empty frame while waiting. */
+      if (!ready || !docReady) {
+        if (Date.now() - t0 > 2500 && this.state.prep) this.setState({ prep: false });
+        if (Date.now() - t0 < 12000) { this.lt.push(setTimeout(go, 80)); return; }
+        /* Never show a half-built pop-out: leave the ad playing as it is. */
+        this.resumeAnims(); this.setState({ prep: false }); return;
+      }
       finishAll(doc); (doc.getAnimations ? doc.getAnimations() : []).forEach(a => { if (a.playState === 'running') { try { a.pause(); this.pausedAnims.push(a); } catch (e) {} } });
-      document.querySelectorAll('[data-dyn-plane]').forEach((pf, i) => { try { const pd = pf.contentDocument; if (!pd) return; finishAll(pd); pauseAll(pd); const sel = (DYN_LIFT[id][i] || [])[0], keepBg = (DYN_LIFT[id][i] || [])[2]; if (!sel) return; const st = pd.createElement('style'); st.textContent = keepBg ? 'html { transform: translate(60px, 60px); width: 300px !important; height: 600px !important; }' : 'html { transform: translate(60px, 60px); width: 300px !important; height: 600px !important; } html, body { background: transparent !important; overflow: visible !important; } * { visibility: hidden !important; } ' + sel.split(',').map(x => x.trim() + ', ' + x.trim() + ' *').join(', ') + ' { visibility: visible !important; } ' + ((DYN_LIFT[id][i] || [])[3] || ''); pd.head.appendChild(st); } catch (e) {} });
+      /* Cut each plane down to its one piece. Kept alive for the whole lift: if a
+         browser swaps a plane's document after styling, the next pass (every
+         100ms) finishes, pauses and re-cuts the new one, so a piece never shows
+         as a whole unstyled ad. */
+      const cutPlanes = () => document.querySelectorAll('[data-dyn-plane]').forEach((pf, i) => { try { const pd = pf.contentDocument; if (!pd || !pd.head || pd.querySelector('style[data-kx-cut]')) return; const sel = (DYN_LIFT[id][i] || [])[0], keepBg = (DYN_LIFT[id][i] || [])[2]; if (!sel) return; finishAll(pd); pauseAll(pd); const st = pd.createElement('style'); st.setAttribute('data-kx-cut', ''); st.textContent = keepBg ? 'html { transform: translate(60px, 60px); width: 300px !important; height: 600px !important; } ' + ((DYN_LIFT[id][i] || [])[3] || '') :'html { transform: translate(60px, 60px); width: 300px !important; height: 600px !important; } html, body { background: transparent !important; overflow: visible !important; } * { visibility: hidden !important; } ' + sel.split(',').map(x => x.trim() + ', ' + x.trim() + ' *').join(', ') + ' { visibility: visible !important; } ' + ((DYN_LIFT[id][i] || [])[3] || ''); pd.head.appendChild(st); } catch (e) {} });
+      cutPlanes();
+      clearInterval(this.cutKeep); this.cutKeep = setInterval(() => { if (tok !== this.liftTok) { clearInterval(this.cutKeep); return; } cutPlanes(); }, 100);
       const els = [], rects = [];
       (DYN_LIFT[id] || []).forEach(([sel, label]) => {
         const list = [...doc.querySelectorAll(sel)];
@@ -1797,10 +1820,13 @@ class Component extends DCLogic {
       const n = rects.length;
       this.setState({ lift: { rects, phase: 'up' } });
       requestAnimationFrame(() => requestAnimationFrame(() => this.setState({ prep: false })));
-      this.lt.push(setTimeout(() => this.setState({ ghostSrc: null }), 1600));
       const downAt = 1100 + 120 * (n - 1) + 2600;
+      /* The ghost (the faint previous ad shown during the next shuffle) catches up
+         to this ad only once the pop-out has finished and the page is idle:
+         loading a full build mid-animation is what made the pop-out stutter. */
+      this.lt.push(setTimeout(() => { const ri = window.requestIdleCallback || (cb => setTimeout(cb, 1)); ri(() => { if (tok === this.liftTok && !this.state.spinning) this.setState({ ghostSrc: null }); }, { timeout: 3000 }); }, downAt + 1340 + 400));
       this.lt.push(setTimeout(() => this.setState(s => ({ lift: s.lift && Object.assign({}, s.lift, { phase: 'down' }) })), downAt));
-      this.lt.push(setTimeout(() => { (this.liftEls || []).forEach(el => { el.style.visibility = ''; }); this.liftEls = null; this.resumeAnims(); this.setState(s => ({ lift: s.lift && Object.assign({}, s.lift, { phase: 'done' }) })); }, downAt + 1340));
+      this.lt.push(setTimeout(() => { clearInterval(this.cutKeep); (this.liftEls || []).forEach(el => { el.style.visibility = ''; }); this.liftEls = null; this.resumeAnims(); this.setState(s => ({ lift: s.lift && Object.assign({}, s.lift, { phase: 'done' }) })); }, downAt + 1340));
     };
     this.lt.push(setTimeout(go, 30));
   };
@@ -1811,7 +1837,10 @@ class Component extends DCLogic {
     const target = (cur + 1) % n;
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { this.setState({ dynIdx: target }); return; }
     const strips = [0, 1, 2].map(r => { const a = [cur]; for (let i = 0; i < 9 + r * 4; i++) a.push(Math.floor(Math.random() * n)); a.push(target); return a; });
-    try { const pre = document.createElement('iframe'); pre.src = 'assets/work/dco/' + DYN_ADS[target].dir + '/index.html'; pre.setAttribute('aria-hidden', 'true'); pre.tabIndex = -1; pre.style.cssText = 'position:fixed;left:-9999px;top:0;width:300px;height:600px;border:0;opacity:0;pointer-events:none'; document.body.appendChild(pre); setTimeout(() => pre.remove(), 4000); } catch (e) {}
+    /* Keep the spin smooth: no hidden warm-up copy of the next ad loading during
+       it, and the outgoing ad (blurred behind the reels) frozen rather than
+       re-blurred every frame while it animates. */
+    try { const d = this.adRef && this.adRef.current && this.adRef.current.contentDocument; if (d) { d.getAnimations().forEach(a => { try { a.pause(); } catch (e) {} }); const w = d.defaultView; if (w && w.__kxRaf) w.__kxHold = true; } } catch (e) {}
     this.setState({ spinning: true, strips, go: false });
     requestAnimationFrame(() => requestAnimationFrame(() => this.setState({ go: true })));
     clearTimeout(this.spinT); const oldSrc = 'assets/work/dco/' + DYN_ADS[cur].dir + '/index.html';

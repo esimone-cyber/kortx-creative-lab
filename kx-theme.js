@@ -116,3 +116,77 @@
   var ps = document.createElement('style'); ps.textContent = '@media print { [data-kx-theme-toggle] { display: none !important; } }'; (document.head || root).appendChild(ps);
   window.kxTheme = { get: get, set: set };
 })();
+
+/* KORTX headline reveal, site-wide.
+   Every section headline (h1, h2, h3) fades in with a 12px rise as it scrolls
+   into view: 600ms on cubic-bezier(.16,1,.3,1), per the design guide's motion
+   rules (no scale, no slide-from-side, no bounce). Headlines already in view
+   play it on load; headlines in the same row follow each other by 80ms.
+   It replays when a headline leaves through the bottom and comes back.
+   Left alone: headlines a page already animates itself (data-reveal blocks,
+   inline opacity/transform, line wipes), anything in a menu, dialog or fixed
+   bar, and any element marked data-kx-no-reveal. Reduced motion: no reveal. */
+(function () {
+  if (window.__kxHeadlines) return; window.__kxHeadlines = true;
+  try { if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
+  var EASE = 'cubic-bezier(.16,1,.3,1)', ATTR = 'data-kx-hl', SEL = 'h1, h2, h3';
+  var css = document.createElement('style');
+  css.textContent = '[' + ATTR + '] { opacity: 0; transform: translateY(12px); transition: opacity 600ms ' + EASE + ', transform 600ms ' + EASE + '; transition-delay: var(--kx-hl-delay, 0ms); }' +
+    '[' + ATTR + '="in"] { opacity: 1; transform: none; }' +
+    '@media print { [' + ATTR + '] { opacity: 1 !important; transform: none !important; } }';
+  (document.head || document.documentElement).appendChild(css);
+  var tracked = [], scanT = 0;
+  function owned(el) {
+    if (el.closest('[data-reveal], [data-kx-no-reveal], [role="dialog"], [role="menu"], [aria-modal="true"], dialog, [data-kx-theme-toggle]')) return true;
+    var MOVES = /(^|[;\s])(opacity|transform|animation|animation-name)\s*:/i;
+    if (MOVES.test(el.getAttribute('style') || '')) return true;
+    var kids = el.querySelectorAll('[style]');
+    for (var i = 0; i < kids.length; i++) if (MOVES.test(kids[i].getAttribute('style'))) return true;
+    for (var p = el, n = 0; p && p !== document.body && n < 40; p = p.parentElement, n++) {
+      var ps = p.getAttribute && (p.getAttribute('style') || '');
+      if (ps && /position:\s*fixed/i.test(ps)) return true;
+      if (p !== el && ps && /opacity:\s*var\(/i.test(ps)) return true;
+    }
+    return false;
+  }
+  function scan() {
+    scanT = 0;
+    var hs = document.querySelectorAll(SEL);
+    for (var i = 0; i < hs.length; i++) {
+      var h = hs[i];
+      if (h.hasAttribute(ATTR) || h.__kxSkip) continue;
+      if (owned(h)) { h.__kxSkip = true; continue; }
+      h.setAttribute(ATTR, '');
+      tracked.push(h);
+    }
+    tracked = tracked.filter(function (h) { return h.isConnected; });
+    requestAnimationFrame(tick);
+  }
+  function tick() {
+    var vh = window.innerHeight || document.documentElement.clientHeight, rows = {};
+    for (var i = 0; i < tracked.length; i++) {
+      var h = tracked[i], r = h.getBoundingClientRect(), on = h.getAttribute(ATTR) === 'in';
+      if (!r.width && !r.height) continue;
+      if (!on && r.top < vh * 0.9 && r.bottom > 0) {
+        /* The page may have started animating this headline itself since the scan: hand it back. */
+        if (owned(h)) { h.removeAttribute(ATTR); h.__kxSkip = true; tracked.splice(i--, 1); continue; }
+        var row = Math.round(r.top / 40), k = rows[row] = (rows[row] || 0) + 1;
+        h.style.setProperty('--kx-hl-delay', Math.min(k - 1, 4) * 80 + 'ms');
+        h.setAttribute(ATTR, 'in');
+      } else if (on && r.top > vh) {
+        h.style.setProperty('--kx-hl-delay', '0ms');
+        h.setAttribute(ATTR, '');
+      }
+    }
+  }
+  var queue = function () { if (!scanT) scanT = setTimeout(scan, 120); };
+  function start() {
+    scan();
+    try { new MutationObserver(queue).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+    window.addEventListener('scroll', function () { requestAnimationFrame(tick); }, { passive: true, capture: true });
+    window.addEventListener('resize', function () { requestAnimationFrame(tick); });
+    /* Safety net for scroll containers and previews that don't report scrolling. */
+    setInterval(tick, 500);
+  }
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();
