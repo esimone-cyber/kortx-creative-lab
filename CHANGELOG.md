@@ -1,3 +1,10 @@
+## 2026-12-01 (evening update)
+- Creative Playground, "Find examples that fit your goals": AI Video now shows the Hudsonville Ice Cream, Bardstown Bourbon Company and Nautical Bowls AI commercials (new player pages in assets/work/ai-video/, reusing the videos in assets/video/). Each one steps aside once the creative database has its own AI Video row for that brand.
+- Creative Playground, "Change the dynamic rules": the blue rectangles now play when the ad itself is scrolled into view (70% on screen) instead of when the section's first pixel appears, replay each time the ad comes back into view, and are put back if a build re-renders before they light.
+- Artlist audio ad (assets/work/comp-examples/audio-artlist): each sound card shows a speaker badge that turns into moving bars while its sound plays; a visible note appears if the browser blocks the sound; audio is attached to the page and reloads on demand. Gallery and Product Offering example frames now allow audio.
+- Creative Playground gallery, Banners: database copies of the five Bush's banners are hidden so each size shows once (the site's own Bush's Best set, framed at true size, stays). Uploaded zip creatives saved without a size are now measured from their ad.size tag so they frame correctly (creative-data.js).
+- Channel Specs ("Additional requirements by channel") and the Pricing page's KPI filter (All Tactics …): buttons now use the same rounded pill as the ad-size chips on Product Offering (300×600 …), cyan when selected.
+
 ## 2026-12-01 (not yet live — preview first)
 - Site-wide (kx-theme.js): section headlines fade in with a 12px rise as they scroll into view, per the design guide (600ms, ease-out); headlines a page already animates keep their own. Off for "reduce motion".
 - Creative Playground: "Your brand has a story to tell." animates in word by word on load.

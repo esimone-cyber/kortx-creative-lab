@@ -318,7 +318,11 @@ export async function loadCreatives(onUpdate) {
       if (zips.length) {
         import('./html-zip-store.js').then(store => Promise.all(zips.map(async ([r, g]) => {
           try {
-            const w = r.zipW || g.nativeW, h = r.zipH || g.nativeH;
+            /* A zip saved without its size is read for one (its ad.size tag), so a 728×90 is
+               never framed as a 300×600. */
+            let w = r.zipW, h = r.zipH;
+            if (!w || !h) { try { const info = await store.inspectZip(await store.getZip(r.zipKey)); w = info.w; h = info.h; } catch (e) { /* keep the default */ } }
+            w = w || g.nativeW; h = h || g.nativeH;
             g.url = await store.previewUrl(r.zipKey);
             g.view = { w, h }; g.crop = { x: 0, y: 0, w, h };
             g.nativeW = w; g.nativeH = h; g.ratio = w + ' / ' + h;

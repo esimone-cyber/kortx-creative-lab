@@ -1194,7 +1194,7 @@
               <iframe title="{{ g.brand }}" tabindex="-1" ref="{{ g.frameRef }}" scrolling="no" style="{{ g.frameStyle }}"></iframe>
             </sc-if>
             <sc-if value="{{ g.showUrl }}" hint-placeholder-val="{{ false }}">
-              <iframe loading="lazy" tabindex="-1" src="{{ g.frameSrc }}" title="{{ g.brand }}" ref="{{ g.frameRef }}" scrolling="no" style="{{ g.frameStyle }}"></iframe>
+              <iframe loading="lazy" tabindex="-1" src="{{ g.frameSrc }}" title="{{ g.brand }}" ref="{{ g.frameRef }}" scrolling="no" allow="autoplay" style="{{ g.frameStyle }}"></iframe>
             </sc-if>
             <div style="position: absolute; inset: 0; z-index: 3;"></div>
           </div>
@@ -3163,8 +3163,8 @@ class Component extends DCLogic {
     if (dyn && 'IntersectionObserver' in window) {
       this.dynIO = new IntersectionObserver(es => {
         es.forEach(e => {
-          if (e.isIntersecting && !this.dynSeen) { this.dynSeen = true; setTimeout(() => this.flashFrameChanges(), 400); }
-          else if (!e.isIntersecting) this.dynSeen = false;
+          /* The section arriving is not enough: the ad itself may still be below the fold. */
+          if (e.isIntersecting) this.checkAdInView();
         });
       }, { threshold: 0.35 });
       this.dynIO.observe(dyn);
@@ -3213,7 +3213,7 @@ class Component extends DCLogic {
         this[flag] = inBand;
         /* Rect-based twin of the section's IntersectionObserver, which the new
            viewer does not always deliver: light the opening scenario on arrival. */
-        if (flag === 'dynIn' && inBand) { clearTimeout(this.dynRingT); this.dynRingT = setTimeout(() => this.flashFrameChanges(), 400); }
+        if (flag === 'dynIn' && inBand) this.checkAdInView();
         el.style.transition = 'opacity 600ms ' + KX_EASE + ', transform 600ms ' + KX_EASE;
         el.style.opacity = inBand ? 1 : 0;
         el.style.transform = inBand ? 'translateY(0)' : 'translateY(12px)';
@@ -3264,6 +3264,7 @@ class Component extends DCLogic {
       }
       reveal(this.scrubRootRef.current, 'processIn', '[data-process-line]');
       reveal(document.querySelector('[data-dyn-stage]'), 'dynIn', '[data-dyn-line]');
+      this.checkAdInView();
       reveal(document.querySelector('[data-play-stage]'), 'playIn', '[data-play-line]');
       reveal(document.querySelector('[data-fun-stage]'), 'funIn', null);
       reveal(document.querySelector('[data-cat-stage]'), 'catIn', '[data-cat-line]');
@@ -3359,6 +3360,21 @@ class Component extends DCLogic {
     if (this.props.sheetUrl) mod.SOURCE.url = this.props.sheetUrl;
     let rows = [];
     try { rows = await mod.loadCreatives(() => this.forceUpdate()); } catch (e) { this.setState({ error: String(e) }); }
+    /* The three AI commercials from "See one image become a brand commercial" (2026-12-01). Each is skipped
+       once the creative database has its own AI Video row for that brand, so nothing shows twice. */
+    rows = rows || [];
+    /* The five Bush's banners ship with the site (below, framed at their real sizes). Database
+       copies of the same banners would show every size twice, so they step aside (2026-12-01). */
+    rows = rows.filter(r => !(/banner/i.test(r.type || '') && /bush/i.test(r.brand || '') && !r.banner));
+    rows = rows.concat([
+      ['hudsonville', 'Hudsonville Ice Cream', /hudsonville/i, 'CPG', ['Awareness', 'Product Discovery']],
+      ['bardstown', 'Bardstown Bourbon Company', /bardstown/i, 'CPG', ['Awareness', 'Product Discovery']],
+      ['nautical-bowls', 'Nautical Bowls', /nautical/i, 'Dining and QSR', ['Awareness', 'Store Visits']]
+    ].filter(([, , re]) => !rows.some(r => /ai video/i.test(r.type || '') && re.test((r.brand || '') + ' ' + (r.campaign || ''))))
+     .map(([k, brand, , vertical, goals], i) => ({
+      id: 'ai-video-' + k, active: true, brand, campaign: 'AI commercial', type: 'AI Video Production', typeIcon: 'Video', vertical, verticals: [vertical], components: ['Video'], goals,
+      url: 'assets/work/ai-video/' + k + '/index.html', celtraId: '', mode: 'captivate', hasPreview: true, description: '', featured: false, sort: 7000 + i, format: 'cinematic',
+      view: { w: 1920, h: 1080 }, crop: { x: 0, y: 0, w: 1920, h: 1080 }, nativeW: 1920, nativeH: 1080, ratio: '1920 / 1080', sizeLabel: '1920 × 1080' })));
     rows = (rows || []).concat([{ id: 'tap-iuhealth', fit: true, active: true, brand: 'IU Health', campaign: '', type: 'Rich Media', typeIcon: 'Sparkles', vertical: 'Healthcare', verticals: ['Healthcare'], components: ['Tap to Call'], goals: ['Lead Generation'],
       url: 'assets/work/comp-examples/tap-iuhealth/index.html', celtraId: '', mode: 'captivate', hasPreview: true, description: '', featured: false, sort: 8100, format: 'vertical',
       view: { w: 300, h: 250 }, crop: { x: 0, y: 0, w: 300, h: 250 }, nativeW: 300, nativeH: 250, ratio: 1.2, sizeLabel: '300×250' }]);
@@ -4094,9 +4110,30 @@ class Component extends DCLogic {
     const f = e && e.currentTarget;
     if (!f || !f.getAttribute('src')) return;
     f.style.opacity = '1';
-    const r = f.getBoundingClientRect();
-    if (r.bottom > 0 && r.top < (window.innerHeight || 0)) this.flashFrameChanges();
+    if (this.adVisibility() >= 0.7) { this.adShown = true; this.flashFrameChanges(); }
   };
+  /* How much of the resolved ad is on screen, 0–1 (an ad taller than the
+     window counts as fully seen once it fills it). */
+  adVisibility() {
+    const w = document.querySelector('[data-dyn-adwrap]');
+    if (!w) return 0;
+    const r = w.getBoundingClientRect(), vh = window.innerHeight || 0;
+    if (!r.height || !vh) return 0;
+    const vis = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+    return Math.max(0, vis) / Math.min(r.height, vh);
+  }
+  /* The rings play when the ad has actually been scrolled into view (70% of it
+     on screen), not when the first pixel of the section appears — otherwise they
+     can finish before the visitor reaches the ad. They replay each time the ad
+     comes back into view after leaving it. */
+  checkAdInView() {
+    const v = this.adVisibility();
+    if (v >= 0.7 && !this.adShown) {
+      this.adShown = true;
+      clearTimeout(this.dynRingT);
+      this.dynRingT = setTimeout(() => { if (this.adVisibility() >= 0.7) this.flashFrameChanges(); else this.adShown = false; }, 250);
+    } else if (v < 0.3 && this.adShown) this.adShown = false;
+  }
   dcoReset = () => {
     const before = this.snapshotCells();
     this.setState({ dco: { Temperatures: 'Below 40°F' } }, () => this.flashChanged(before));
@@ -4271,6 +4308,13 @@ class Component extends DCLogic {
            reads as one "here is what changed" beat. */
         const fadeAt = (tsc || ikea || draw || lang) ? 4600 : lotto ? 4900 : 9600;
         el.__kxRingOn = setTimeout(() => {
+          /* The build may have re-rendered (fonts or a feed arriving) and dropped
+             the ring with its old nodes: put it back before lighting it. */
+          if (!ring.isConnected) {
+            const host = key ? d.body : (el.isConnected ? el : null);
+            if (!host) { this.flashFrameChanges(); return; }
+            host.appendChild(ring);
+          }
           void ring.offsetWidth;
           ring.style.opacity = '1';
           el.__kxRingOff = setTimeout(() => { ring.style.opacity = '0'; }, fadeAt - delay);

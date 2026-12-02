@@ -751,7 +751,7 @@
 
         <div data-kpi-sticky-scope="1">
         <div role="group" aria-label="Filter by KPI" data-kx-sticky-fade="" style="position: sticky; top: calc(var(--kx-hdr, 72px) + 72px); z-index: 54; --kx-fade-above: 72px; display: flex; justify-content: center; margin-top: 28px; pointer-events: none;">
-          <div data-reveal="copy" style="pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 100%;">
+          <div data-reveal="copy" style="pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 100%;">
           <sc-for list="{{ rcKpis }}" as="k" hint-placeholder-count="8">
             <button type="button" data-focusable="1" aria-pressed="{{ k.on }}" data-k="{{ k.key }}" onClick="{{ rcPickKpi }}" style="{{ k.style }}" style-hover="border-color: rgba(0,204,255,.45); color: #fff">{{ k.label }}</button>
           </sc-for>
@@ -1036,7 +1036,7 @@
                   <iframe ref="{{ pv.ref }}" title="{{ pv.title }}" scrolling="no" style="{{ pv.frame }}"></iframe>
                 </sc-if>
                 <sc-if value="{{ pv.share }}" hint-placeholder-val="{{ false }}">
-                  <iframe src="{{ pv.src }}" title="{{ pv.title }}" scrolling="no" loading="lazy" style="{{ pv.frame }}"></iframe>
+                  <iframe src="{{ pv.src }}" title="{{ pv.title }}" scrolling="no" loading="lazy" allow="autoplay" style="{{ pv.frame }}"></iframe>
                 </sc-if>
               </div>
             </sc-if>
@@ -2007,7 +2007,7 @@ class Component extends DCLogic {
       aiScope: ['Concept & Script', 'AI Image & Video Generation', 'Voiceover & Music', 'Editing', 'MP4 Export'],
       rcScope: ['Ideation', 'Custom Design & Layouts', 'Social Ads', 'Display Ads', 'Video Editing', 'Animation', 'Image Editing', 'Audio Editing'],
       rcMins: [{ value: '$10,000', label: 'Monthly IO total minimum budget' }, { value: '$5,000', label: 'Monthly IO minimum per ad tactic' }],
-      rcKpis: RC_KPIS.map(k => ({ key: k, label: k === 'All' ? 'All Tactics' : k, on: String(rk === k), style: KX_RECT(rk === k) })), rcPickKpi: this.rcPickKpi,
+      rcKpis: RC_KPIS.map(k => ({ key: k, label: k === 'All' ? 'All Tactics' : k, on: String(rk === k), style: Object.assign(KX_CHIP(rk === k), { backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }) })), rcPickKpi: this.rcPickKpi,
       rcTactics: RC_TACTICS.map(([name, kpi, rate, note, star], i) => {
         const match = rk === 'All' || kpi.includes(rk);
         return { name, kpi: kpi.join(', '), rate, note, star,
